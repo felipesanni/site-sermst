@@ -1,0 +1,299 @@
+import { createHmac } from 'node:crypto';
+
+export const runtime = 'nodejs';
+
+const MAX_BODY_BYTES = 8_192;
+const ATTRIBUTION_FIELDS = [
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_content',
+  'utm_term',
+  'origem',
+] as const;
+
+const ALLOWED_BUTTON_IDS = new Set([
+  'header_text',
+  'floating_button',
+  'mobile_menu',
+  'contact_main',
+  'contact_card_exams',
+  'contact_card_sst',
+  'contact_card_esocial',
+  'subscription_received',
+  'subscription_contract_sent',
+  'clinic_partnership',
+  'norma_advisory',
+  'training_quote',
+  'rh_article_cta',
+  'rh_esocial_cta',
+  'lead_form_fallback',
+  'lead_form',
+  'penalty_calculator',
+  'cnae_not_found',
+  'service_hero',
+  'service_local_cta',
+  'service_scope_cta',
+  'service_final_cta',
+  'partner_hero',
+  'partner_midpage',
+  'partner_contact_card',
+  'partner_final',
+]);
+
+type AttributionTouch = Record<(typeof ATTRIBUTION_FIELDS)[number], string>;
+
+type ClickEvent = {
+  schema_version: 1;
+  event: 'whatsapp_click';
+  click_id: string;
+  occurred_at: string;
+  button_id: string;
+  entry_page: string;
+  click_page: string;
+  attribution: {
+    first_touch: AttributionTouch;
+    last_touch: AttributionTouch;
+  };
+};
+
+function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+  return Response.json(body, {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
+}
+
+function hasExactKeys(value: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
+  return (
+    Object.keys(value).length === allowedKeys.length &&
+    Object.keys(value).every((key) => allowedKeys.includes(key))
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isSafeAttributionValue(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 100) return false;
+  if (value === '') return true;
+
+  return (
+    value === value.trim().normalize('NFKC') &&
+    /^[\p{L}\p{N} _~.-]+$/u.test(value) &&
+    !/^\+?\d[\d\s().-]{7,}\d$/u.test(value)
+  );
+}
+
+function parseTouch(value: unknown): AttributionTouch | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, ATTRIBUTION_FIELDS)) return null;
+  if (!ATTRIBUTION_FIELDS.every((key) => isSafeAttributionValue(value[key]))) return null;
+
+  return Object.fromEntries(ATTRIBUTION_FIELDS.map((key) => [key, value[key]])) as AttributionTouch;
+}
+
+function isSafePath(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 512 &&
+    value.startsWith('/') &&
+    !value.startsWith('//') &&
+    !/[?#\\\u0000-\u001f]/u.test(value)
+  );
+}
+
+function parseClickEvent(value: unknown): Omit<ClickEvent, 'occurred_at'> | null {
+  const topLevelKeys = [
+    'schema_version',
+    'event',
+    'click_id',
+    'button_id',
+    'entry_page',
+    'click_page',
+    'attribution',
+  ] as const;
+  if (!isPlainObject(value) || !hasExactKeys(value, topLevelKeys)) return null;
+
+  if (
+    value.schema_version !== 1 ||
+    value.event !== 'whatsapp_click' ||
+    typeof value.click_id !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(value.click_id) ||
+    typeof value.button_id !== 'string' ||
+    !ALLOWED_BUTTON_IDS.has(value.button_id) ||
+    !isSafePath(value.entry_page) ||
+    !isSafePath(value.click_page) ||
+    !isPlainObject(value.attribution) ||
+    !hasExactKeys(value.attribution, ['first_touch', 'last_touch'])
+  ) {
+    return null;
+  }
+
+  const firstTouch = parseTouch(value.attribution.first_touch);
+  const lastTouch = parseTouch(value.attribution.last_touch);
+  if (!firstTouch || !lastTouch) return null;
+
+  return {
+    schema_version: 1,
+    event: 'whatsapp_click',
+    click_id: value.click_id,
+    button_id: value.button_id,
+    entry_page: value.entry_page,
+    click_page: value.click_page,
+    attribution: { first_touch: firstTouch, last_touch: lastTouch },
+  };
+}
+
+async function readBoundedBody(request: Request): Promise<string | null> {
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (declaredLength > MAX_BODY_BYTES) return null;
+
+  if (!request.body) return '';
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+
+  const body = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(body);
+  } catch {
+    return null;
+  }
+}
+
+function getExpectedOrigin(request: Request): string {
+  const url = new URL(request.url);
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || request.headers.get('host') || url.host;
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const protocol = forwardedProto || url.protocol.replace(':', '');
+
+  try {
+    return new URL(`${protocol}://${host}`).origin;
+  } catch {
+    return url.origin;
+  }
+}
+
+function hasSameOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+
+  try {
+    if (new URL(origin).origin !== getExpectedOrigin(request)) return false;
+  } catch {
+    return false;
+  }
+
+  const fetchSite = request.headers.get('sec-fetch-site');
+  return !fetchSite || fetchSite === 'same-origin';
+}
+
+export async function POST(request: Request): Promise<Response> {
+  if (!hasSameOrigin(request)) {
+    return jsonResponse({ ok: false, error: 'Requisição não permitida.' }, 403);
+  }
+
+  if (process.env.WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED !== 'true') {
+    return jsonResponse(
+      { ok: false, status: 'gateway_rate_limit_not_configured' },
+      503,
+    );
+  }
+
+  const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    return jsonResponse({ ok: false, error: 'Content-Type inválido.' }, 415);
+  }
+
+  const rawBody = await readBoundedBody(request);
+  if (rawBody === null) {
+    return jsonResponse({ ok: false, error: 'Payload acima do limite permitido.' }, 413);
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawBody);
+  } catch {
+    return jsonResponse({ ok: false, error: 'Payload inválido.' }, 400);
+  }
+
+  const clickEvent = parseClickEvent(parsedBody);
+  if (!clickEvent) {
+    return jsonResponse({ ok: false, error: 'Formato de atribuição inválido.' }, 400);
+  }
+
+  const endpoint = process.env.CHATFLOW_ATTRIBUTION_ENDPOINT?.trim();
+  const secret = process.env.CHATFLOW_ATTRIBUTION_HMAC_SECRET;
+  if (!endpoint || !secret || Buffer.byteLength(secret, 'utf8') < 32) {
+    return jsonResponse({ ok: true, forwarded: false, status: 'integration_not_configured' }, 202);
+  }
+
+  let endpointUrl: URL;
+  try {
+    endpointUrl = new URL(endpoint);
+  } catch {
+    return jsonResponse({ ok: false, error: 'Endpoint de atribuição inválido.' }, 503);
+  }
+  if (endpointUrl.protocol !== 'https:') {
+    return jsonResponse({ ok: false, error: 'O endpoint de atribuição deve usar HTTPS.' }, 503);
+  }
+
+  const outgoingEvent: ClickEvent = {
+    ...clickEvent,
+    occurred_at: new Date().toISOString(),
+  };
+  const outgoingBody = JSON.stringify(outgoingEvent);
+  const timestamp = Math.floor(Date.now() / 1_000).toString();
+  const signature = createHmac('sha256', secret)
+    .update(`${timestamp}.${outgoingBody}`, 'utf8')
+    .digest('hex');
+
+  try {
+    const response = await fetch(endpointUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Site-Timestamp': timestamp,
+        'X-Site-Signature': `v1=${signature}`,
+        'Idempotency-Key': clickEvent.click_id,
+      },
+      body: outgoingBody,
+      signal: AbortSignal.timeout(5_000),
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      return jsonResponse({ ok: false, error: 'O destino de atribuição não aceitou o evento.' }, 502);
+    }
+
+    return jsonResponse({ ok: true, forwarded: true }, 202);
+  } catch {
+    return jsonResponse({ ok: false, error: 'Não foi possível encaminhar a atribuição.' }, 502);
+  }
+}
