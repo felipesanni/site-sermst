@@ -283,14 +283,13 @@ export function LeadForm({ variant = 'default' }: LeadFormProps) {
         ) : (
           <p className="text-sm text-slate-500">
             Se for urgente, fale agora pelo WhatsApp:{' '}
-            <a
-              href={`https://wa.me/5511915146447?text=${encodeURIComponent('Olá! Acabei de preencher o formulário no site da SERMST (página: ' + pathname + ') e gostaria de falar com a equipe comercial.')}`}
+            <WhatsAppInlineLink
+              message={`Olá! Acabei de preencher o formulário no site da SERMST (página: ${pathname}) e gostaria de falar com a equipe comercial.`}
+              placement="lead_form_fallback"
               className="font-bold text-accent-pink underline"
-              target="_blank"
-              rel="noopener noreferrer"
             >
               (11) 91514-6447
-            </a>
+            </WhatsAppInlineLink>
           </p>
         )}
       </div>

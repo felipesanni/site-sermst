@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { captureDiagnosticAttribution } from '@/lib/diagnostic-attribution'
+import { captureWhatsAppAttribution } from '@/lib/whatsapp-attribution'
 
 export function RouteAnalyticsTracker() {
   const pathname = usePathname()
@@ -21,9 +22,10 @@ export function RouteAnalyticsTracker() {
     const isClientNavigation = hasSkippedInitialPageViewRef.current
     const pageReferrer = previousLocationRef.current || document.referrer || ''
 
-    // Guarda somente atribuição de sessão. A navegação interna atualiza a página
-    // de jornada, mas não substitui o último contato identificável.
+    // A captura de WhatsApp respeita o flag do build e limpa o estado quando
+    // desativada. Navegação interna não substitui a última origem identificável.
     try {
+      captureWhatsAppAttribution(pageLocation)
       captureDiagnosticAttribution({
         storage: window.sessionStorage,
         href: pageLocation,

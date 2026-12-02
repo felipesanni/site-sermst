@@ -1,4 +1,5 @@
 import { rhDoresSEO } from '@/lib/data/seo-content';
+import { WhatsAppTrackedLink } from '@/components/ui/whatsapp-link';
 import Link from 'next/link';
 import { FadeIn } from '@/components/ui/fade-in';
 import { Gavel, AlertTriangle, ArrowRight, Syringe } from 'lucide-react';
@@ -111,13 +112,14 @@ export default function RHIndexPage() {
               <p className="text-slate-600 leading-relaxed mb-8">
                 Para empresas com evento em atraso, rotina de SST desorganizada ou necessidade de diagnóstico rápido, o melhor próximo passo não é continuar pesquisando. É organizar o fluxo com quem já trabalha isso todos os dias, antes que a falha vire multa, atraso de admissão ou desgaste com a diretoria.
               </p>
-              <a
+              <WhatsAppTrackedLink
                 href="https://wa.me/5511915146447?text=Preciso%20de%20ajuda%20com%20eSocial%20SST%20na%20minha%20empresa"
+                placement="rh_esocial_cta"
                 className="btn-dark-safe"
               >
                 Falar sobre eSocial SST
                 <ArrowRight className="w-4 h-4" />
-              </a>
+              </WhatsAppTrackedLink>
             </div>
           </FadeIn>
         </div>

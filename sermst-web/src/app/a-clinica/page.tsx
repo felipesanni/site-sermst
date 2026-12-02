@@ -4,6 +4,7 @@ import { FadeIn } from '@/components/ui/fade-in';
 import { ShieldCheck, Zap, Users, MapPin, Building2, CheckCircle, ArrowRight } from 'lucide-react';
 import { siteImages } from '@/lib/site-images';
 import { companyFacts } from '@/lib/company-facts';
+import { WhatsAppTrackedLink } from '@/components/ui/whatsapp-link';
 
 export const metadata: Metadata = {
   title: 'A Clínica SERMST | Medicina do Trabalho em São Paulo',
@@ -181,9 +182,9 @@ export default function AClínicaPage() {
               Quer organizar os exames e <br/> <span className="text-accent-pink italic font-serif">documentos de SST?</span>
             </h2>
             <div className="flex flex-col md:flex-row items-center justify-center gap-8">
-               <a href="https://wa.me/5511915146447?text=Quero conhecer os benefícios de ser parceiro SERMST" className="btn-dark-safe w-full gap-4 rounded-[2.5rem] px-16 py-8 text-2xl md:w-auto">
+               <WhatsAppTrackedLink href="https://wa.me/5511915146447?text=Quero conhecer os benefícios de ser parceiro SERMST" placement="clinic_partnership" className="btn-dark-safe w-full gap-4 rounded-[2.5rem] px-16 py-8 text-2xl md:w-auto">
                  Seja Parceiro SERMST <ArrowRight className="w-8 h-8 group-hover:translate-x-2 transition-transform" />
-               </a>
+               </WhatsAppTrackedLink>
             </div>
             <p className="mt-12 text-slate-400 font-bold uppercase tracking-widest">
               Atendimento Corporativo • Grande São Paulo • ABC Paulista

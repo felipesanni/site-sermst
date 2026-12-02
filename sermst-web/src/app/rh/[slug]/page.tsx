@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight, FileText, Info, ShieldCheck } from 'lucide-react';
 import { FadeIn } from '@/components/ui/fade-in';
+import { WhatsAppTrackedLink } from '@/components/ui/whatsapp-link';
 import { rhDoresSEO } from '@/lib/data/seo-content';
 import { buildFrequentFaqs } from '@/lib/faq';
 import { BreadcrumbJsonLd } from '@/components/seo/breadcrumb-jsonld';
@@ -189,19 +190,24 @@ export default async function RHDoresPage({
                     : 'A SERMST pode ajudar a organizar a rotina de SST, revisar riscos de multa e dar clareza sobre os próximos passos técnicos e operacionais.'}
                 </p>
               </div>
-              <a
-                href={
-                  isPsychosocialArticle
-                    ? '/servicos/pgr-nr01-gerenciamento-riscos/sao-paulo'
-                    : 'https://wa.me/5511915146447?text=Quero%20ajuda%20com%20eSocial%20e%20SST%20na%20minha%20empresa'
-                }
-                className="btn-primary-safe-lg"
-              >
-                {isPsychosocialArticle
-                  ? 'Conhecer o serviço de PGR (NR-01)'
-                  : 'Falar com a SERMST'}
-                <ArrowRight className="h-4 w-4" />
-              </a>
+              {isPsychosocialArticle ? (
+                <Link
+                  href="/servicos/pgr-nr01-gerenciamento-riscos/sao-paulo"
+                  className="btn-primary-safe-lg"
+                >
+                  Conhecer o serviço de PGR (NR-01)
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <WhatsAppTrackedLink
+                  href="https://wa.me/5511915146447?text=Quero%20ajuda%20com%20eSocial%20e%20SST%20na%20minha%20empresa"
+                  placement="rh_article_cta"
+                  className="btn-primary-safe-lg"
+                >
+                  Falar com a SERMST
+                  <ArrowRight className="h-4 w-4" />
+                </WhatsAppTrackedLink>
+              )}
             </div>
           </FadeIn>
         </div>

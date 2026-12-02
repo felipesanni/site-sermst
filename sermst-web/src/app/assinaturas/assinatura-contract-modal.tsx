@@ -17,6 +17,7 @@ import { cnaeData, grauRiscoInfo, type CnaeEntry } from '@/lib/data/cnae-data';
 import { calculateNr05, getNr05ReferenceLabel } from '@/lib/nr05';
 import { clearFormSubmissionKey, getFormSubmissionKey } from '@/lib/form-submission-id';
 import { dispatchSubscriptionLeadEvents } from '@/lib/subscription-conversion';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 
 type BillingCycle = 'monthly' | 'annual';
 type SubmitStatus = 'idle' | 'submitting' | 'success' | 'error';
@@ -1051,14 +1052,13 @@ export function AssinaturaContractModal({
               Retorno em até <strong className="text-brand-900">24h úteis</strong> pelo canal informado.
             </p>
             <div className="mt-8 flex flex-col items-center gap-3">
-              <a
+              <WhatsAppInlineLink
                 href="https://wa.me/5511915146447?text=Ol%C3%A1!%20Acabei%20de%20enviar%20minha%20contrata%C3%A7%C3%A3o%20de%20plano%20SST%20pela%20p%C3%A1gina%20de%20Planos%20SST%20e%20gostaria%20de%20confirmar%20o%20recebimento."
-                target="_blank"
-                rel="noopener"
+                placement="subscription_contract_sent"
                 className="btn-whatsapp btn-whatsapp-solid inline-flex"
               >
                 Confirmar pelo WhatsApp
-              </a>
+              </WhatsAppInlineLink>
               <button type="button" onClick={onClose} className="text-sm font-semibold text-slate-500 underline underline-offset-4 hover:text-brand-900 transition-colors">
                 Fechar
               </button>

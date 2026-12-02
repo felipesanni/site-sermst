@@ -19,6 +19,7 @@ import {
 import { buscarCnae, cnaeData, grauRiscoInfo, type CnaeEntry } from '@/lib/data/cnae-data';
 import { calculateNr05, getNr05ReferenceLabel } from '@/lib/nr05';
 import { FadeIn } from '@/components/ui/fade-in';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1260,14 +1261,13 @@ export function CnaeCalculator() {
                       Este CNAE ainda não está na nossa base detalhada. Solicite uma análise completa:
                     </p>
                     <div className="mt-3 flex flex-col items-center gap-2">
-                      <a
+                      <WhatsAppInlineLink
                         href="https://wa.me/5511915146447?text=Ol%C3%A1!%20Consultei%20meu%20CNPJ%20na%20calculadora%20da%20SERMST%20e%20meu%20CNAE%20n%C3%A3o%20foi%20encontrado.%20Preciso%20de%20an%C3%A1lise%20de%20enquadramento."
-                        target="_blank"
-                        rel="noopener"
+                        placement="cnae_not_found"
                         className="btn-whatsapp btn-whatsapp-solid inline-flex text-sm"
                       >
                         Solicitar análise pelo WhatsApp
-                      </a>
+                      </WhatsAppInlineLink>
                       <a
                         href="/contato?origem=calculadora-cnae-not-found"
                         className="text-xs font-bold text-brand-900 underline underline-offset-4 hover:text-accent-pink transition-colors"

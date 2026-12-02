@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { FadeIn } from '@/components/ui/fade-in';
 import { trainingsData, type Training } from '@/lib/data/treinamentos-data';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 import { notFound } from 'next/navigation';
 import {
   Clock,
@@ -312,15 +313,14 @@ export default async function TrainingPage({ params }: PageProps) {
               </div>
 
               <div className="mt-8 border-t border-white/10 pt-8">
-                <a
+                <WhatsAppInlineLink
                   href={whatsappHref}
-                  target="_blank"
-                  rel="noreferrer"
+                  placement="training_quote"
                   className="btn-primary-safe flex w-full gap-3 group text-center"
                 >
                   {training.ctaLabel ?? 'Solicitar orçamento'}
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-2 transition-transform" />
-                </a>
+                </WhatsAppInlineLink>
               </div>
             </FadeIn>
           </aside>

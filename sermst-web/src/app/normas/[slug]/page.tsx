@@ -5,6 +5,7 @@ import { FadeIn } from '@/components/ui/fade-in';
 import { BookOpen, ArrowRight, ShieldCheck } from 'lucide-react';
 import { BreadcrumbJsonLd } from '@/components/seo/breadcrumb-jsonld';
 import { companyFacts } from '@/lib/company-facts';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 
 export const normasKnown: Record<string, { titulo: string; descricao: string; conteudo?: string }> = {
   'nr-33-espaco-confinado': {
@@ -345,15 +346,14 @@ export default async function NormaPage({ params }: Props) {
                   <p className="mb-4 text-sm text-slate-600">
                     Nossa equipe realiza um diagnóstico inicial da conformidade NR da sua empresa e orienta os próximos passos.
                   </p>
-                  <a
-                    href={`https://wa.me/5511915146447?text=Quero assessoria sobre ${titulo}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <WhatsAppInlineLink
+                    message={`Quero assessoria sobre ${titulo}`}
+                    placement="norma_advisory"
                     className="btn-primary-safe"
                   >
                     Falar com especialista
                     <ArrowRight className="h-4 w-4" />
-                  </a>
+                  </WhatsAppInlineLink>
                 </div>
               </div>
             </FadeIn>

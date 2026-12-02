@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowRight, Calendar, CheckCircle2, ShieldAlert, Users } from 'lucide-react';
 import { FadeIn } from '../ui/fade-in';
+import { WhatsAppInlineLink } from '../ui/whatsapp-link';
 
 interface PenaltyCalculatorProps {
   localidade: string;
@@ -158,10 +159,9 @@ export function PenaltyCalculator({ localidade }: PenaltyCalculatorProps) {
                   </div>
                 </div>
 
-                <a
-                  href={`https://wa.me/5511915146447?text=Quero regularizar o evento ${eventType} em ${localidade} e reduzir a exposicao estimada de R$ ${totalPenalty.toFixed(2)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <WhatsAppInlineLink
+                  message={`Quero regularizar o evento ${eventType} em ${localidade} e reduzir a exposicao estimada de R$ ${totalPenalty.toFixed(2)}`}
+                  placement="penalty_calculator"
                   className="btn-primary-safe-lg group/btn flex w-full rounded-2xl py-6 text-xl font-black"
                   onClick={() => {
                     if (typeof window !== 'undefined') {
@@ -179,7 +179,7 @@ export function PenaltyCalculator({ localidade }: PenaltyCalculatorProps) {
                 >
                   Quero reduzir esse risco
                   <ArrowRight className="h-6 w-6 transition-transform group-hover/btn:translate-x-2" />
-                </a>
+                </WhatsAppInlineLink>
 
                 <div className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-5">
                   <p className="mb-3 text-sm font-bold uppercase tracking-widest text-accent-pink">

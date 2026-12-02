@@ -64,7 +64,7 @@ const basisRows = [
   },
   {
     purpose: 'Medir desempenho e campanhas',
-    detail: 'Entender como as pessoas chegam ao site, quais páginas ajudam na decisão e como melhorar a experiência e a comunicação.',
+    detail: 'Entender de onde vêm as visitas, avaliar campanhas e, quando habilitada, medir cliques em botões de WhatsApp para apoiar a atribuição de conversas.',
     basis: 'Consentimento quando exigido ou legítimo interesse, sempre com os controles aplicáveis ao tratamento.',
   },
 ];
@@ -319,6 +319,25 @@ export default function PoliticaDePrivacidadePage() {
                 desempenho, registrar a origem de uma oportunidade e entender a
                 efetividade das campanhas.
               </p>
+              <p>
+                A atribuição dos cliques nos botões de WhatsApp fica desativada por
+                padrão. Quando habilitada, guardamos neste navegador a rota da
+                primeira página visitada e os parâmetros de campanha permitidos:
+                origem, utm_source, utm_medium, utm_campaign, utm_content e
+                utm_term. A origem inicial é preservada; a mais recente pode ser
+                atualizada quando uma nova visita contém parâmetros de campanha.
+                Esses dados permanecem no armazenamento local até que os dados do
+                site sejam apagados no navegador.
+              </p>
+              <p>
+                Ao clicar em um botão de WhatsApp, registramos um identificador
+                técnico do clique, a posição do botão, a página de entrada, a página
+                do clique e os parâmetros de campanha. O evento de atribuição não
+                inclui o nome, o telefone nem o conteúdo da mensagem. Quando a
+                integração estiver habilitada, o evento é encaminhado ao sistema
+                ChatFlow da SERMST e poderá ser relacionado a uma conversa se o
+                mecanismo de correlação estiver ativo.
+              </p>
               <div className="grid gap-4 md:grid-cols-3">
                 {[
                   ['Essenciais', 'Recursos necessários para funcionamento, segurança, prevenção de abuso e envio de formulários.'],
@@ -350,6 +369,7 @@ export default function PoliticaDePrivacidadePage() {
                   'provedores de hospedagem, infraestrutura, e-mail, CRM e suporte operacional;',
                   'serviços de segurança e prevenção de spam, como soluções de validação de formulários;',
                   'ferramentas de análise, publicidade e mensuração, quando habilitadas no ambiente do site;',
+                  'sistema de atendimento ChatFlow da SERMST, quando habilitado, para receber eventos de atribuição de cliques em WhatsApp;',
                   'profissionais, clínicas, laboratórios e parceiros necessários à execução de serviços contratados;',
                   'autoridades públicas, órgãos reguladores e terceiros quando houver obrigação legal ou exercício regular de direitos.',
                 ].map((item) => (

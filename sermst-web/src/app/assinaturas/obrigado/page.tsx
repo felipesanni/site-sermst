@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckCircle2 } from 'lucide-react';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 
 export const metadata: Metadata = {
   title: 'Solicitação Recebida | SERMST',
@@ -79,14 +80,13 @@ export default function ObrigadoAssinaturasPage() {
               <p className="mb-6 text-sm leading-relaxed text-slate-600">
                 Se tiver urgência ou quiser confirmar o recebimento da solicitação, fale diretamente com o time comercial.
               </p>
-              <a
+              <WhatsAppInlineLink
                 href="https://wa.me/5511915146447?text=Ol%C3%A1!%20Acabei%20de%20solicitar%20um%20plano%20de%20SST%20pelo%20site%20da%20SERMST%20e%20quero%20confirmar%20o%20recebimento."
-                target="_blank"
-                rel="noopener noreferrer"
+                placement="subscription_received"
                 className="btn-whatsapp btn-whatsapp-solid flex w-full"
               >
                 Confirmar pelo WhatsApp
-              </a>
+              </WhatsAppInlineLink>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-6">

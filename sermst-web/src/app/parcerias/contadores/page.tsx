@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { FadeIn } from '@/components/ui/fade-in';
 import { BreadcrumbJsonLd } from '@/components/seo/breadcrumb-jsonld';
+import { WhatsAppInlineLink } from '@/components/ui/whatsapp-link';
 
 export const metadata: Metadata = {
   title: 'Contador Parceiro SERMST | Aumente o Faturamento',
@@ -195,10 +196,10 @@ export default function ContadoresParceirosPage() {
               Você faz a indicação e a SERMST conversa com o cliente, monta a proposta e cuida da operação de SST e, quando o contrato é fechado, você recebe a comissão prevista no programa.
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
-              <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-primary-safe-lg">
+              <WhatsAppInlineLink href={whatsappHref} placement="partner_hero" className="btn-primary-safe-lg">
                 Quero ser parceiro
                 <ArrowRight className="h-5 w-5" />
-              </a>
+              </WhatsAppInlineLink>
               <a href="#como-funciona" className="btn-light-safe">
                 Entender como funciona
               </a>
@@ -304,10 +305,10 @@ export default function ContadoresParceirosPage() {
             <p className="mt-5 leading-relaxed text-slate-600">
               Quando você indicar uma empresa, a equipe entende o porte, a atividade e os riscos do negócio e depois orienta o cliente e apresenta o caminho mais adequado.
             </p>
-            <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-dark-safe mt-8 w-full sm:w-auto">
+            <WhatsAppInlineLink href={whatsappHref} placement="partner_midpage" className="btn-dark-safe mt-8 w-full sm:w-auto">
               Falar com o time de parcerias
               <ArrowRight className="h-5 w-5" />
-            </a>
+            </WhatsAppInlineLink>
           </div>
         </FadeIn>
       </section>
@@ -341,10 +342,10 @@ export default function ContadoresParceirosPage() {
                 Clique em um dos canais e explique rapidamente como funciona o seu escritório. Nossa equipe apresenta a parceria e tira suas dúvidas.
               </p>
               <div className="mt-8 space-y-3">
-                <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-whatsapp btn-whatsapp-solid flex w-full">
+                <WhatsAppInlineLink href={whatsappHref} placement="partner_contact_card" className="btn-whatsapp btn-whatsapp-solid flex w-full">
                   Falar pelo WhatsApp
                   <ArrowRight className="h-5 w-5" />
-                </a>
+                </WhatsAppInlineLink>
                 <a href="mailto:comercial@sermst.com.br?subject=Parceria%20para%20contadores" className="btn-outline-safe flex w-full">
                   Enviar e-mail
                   <ArrowRight className="h-5 w-5" />
@@ -359,10 +360,10 @@ export default function ContadoresParceirosPage() {
         <FadeIn direction="up">
           <span className="kicker text-slate-300">Contador parceiro SERMST</span>
           <h2 className="mx-auto mt-3 max-w-3xl text-3xl font-black md:text-5xl">Tem clientes que precisam de SST? Vamos conversar.</h2>
-          <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="btn-primary-safe-lg mt-8">
+          <WhatsAppInlineLink href={whatsappHref} placement="partner_final" className="btn-primary-safe-lg mt-8">
             Quero conhecer a parceria
             <ArrowRight className="h-5 w-5" />
-          </a>
+          </WhatsAppInlineLink>
         </FadeIn>
       </section>
     </div>

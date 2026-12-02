@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LeadForm } from '@/components/forms/lead-form';
 import { FadeIn } from '@/components/ui/fade-in';
+import { WhatsAppTrackedLink } from '@/components/ui/whatsapp-link';
 import { BreadcrumbJsonLd } from '@/components/seo/breadcrumb-jsonld';
 import { companyFacts } from '@/lib/company-facts';
 
@@ -30,6 +31,7 @@ const contactPaths = [
       'Para admissional, demissional, periódico, retorno ao trabalho, mudança de função e ASO com rapidez operacional.',
     cta: 'https://wa.me/5511915146447?text=Olá!%20Vim%20da%20página%20de%20contato%20da%20SERMST%20e%20preciso%20de%20exames%20ocupacionais%20para%20minha%20empresa.',
     label: 'Solicitar exames',
+    buttonId: 'contact_card_exams',
   },
   {
     title: 'PGR, PCMSO e laudos',
@@ -37,6 +39,7 @@ const contactPaths = [
       'Para regularizar documentação obrigatória, revisar conformidade técnica e reduzir exposição a passivos trabalhistas.',
     cta: 'https://wa.me/5511915146447?text=Olá!%20Vim%20da%20página%20de%20contato%20da%20SERMST%20e%20quero%20orçamento%20para%20PGR,%20PCMSO%20ou%20laudos%20de%20SST.',
     label: 'Solicitar proposta',
+    buttonId: 'contact_card_sst',
   },
   {
     title: 'eSocial SST',
@@ -44,6 +47,7 @@ const contactPaths = [
       'Para empresas que precisam organizar S-2220, S-2240 e os fluxos de envio com menos retrabalho.',
     cta: 'https://wa.me/5511915146447?text=Olá!%20Vim%20da%20página%20de%20contato%20da%20SERMST%20e%20preciso%20regularizar%20o%20eSocial%20SST%20da%20minha%20empresa.',
     label: 'Regularizar eSocial',
+    buttonId: 'contact_card_esocial',
   },
 ];
 
@@ -133,14 +137,15 @@ export default function ContatoPage() {
                 Atendimento rápido para empresas
               </h2>
               <div className="space-y-5 text-slate-700">
-                <a
+                <WhatsAppTrackedLink
                   href="https://wa.me/5511915146447?text=Olá!%20Vim%20da%20página%20de%20contato%20da%20SERMST%20e%20quero%20falar%20sobre%20SST%20para%20minha%20empresa."
                   target="_blank"
                   rel="noopener"
+                  placement="contact_main"
                   className="btn-whatsapp btn-whatsapp-solid flex w-full"
                 >
                   Falar pelo WhatsApp
-                </a>
+                </WhatsAppTrackedLink>
                 <a
                   href="mailto:comercial@sermst.com.br"
                   className="btn-outline-safe flex w-full"
@@ -183,11 +188,12 @@ export default function ContatoPage() {
 
           <div className="grid gap-6 md:grid-cols-3">
             {contactPaths.map((path) => (
-              <a
+              <WhatsAppTrackedLink
                 key={path.title}
                 href={path.cta}
                 target="_blank"
                 rel="noopener"
+                placement={path.buttonId}
                 className="card-clean group"
               >
                 <span className="kicker">
@@ -203,7 +209,7 @@ export default function ContatoPage() {
                   {path.label}
                   <span aria-hidden="true">→</span>
                 </span>
-              </a>
+              </WhatsAppTrackedLink>
             ))}
           </div>
         </FadeIn>
