@@ -9,8 +9,8 @@ describe('WhatsApp attribution', () => {
     window.history.replaceState({}, '', '/')
   })
 
-  it('captures UTMs when the public build flag is absent', async () => {
-    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED', '')
+  it('captures UTMs when the public build flag is enabled', async () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED', 'true')
     const { captureWhatsAppAttribution } = await import('@/lib/whatsapp-attribution')
     window.history.replaceState(
       {},
@@ -61,7 +61,7 @@ describe('WhatsApp attribution', () => {
   })
 
   it('creates a unique click payload with the captured UTMs', async () => {
-    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED', '')
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED', 'true')
     const { createWhatsAppClickPayload } = await import('@/lib/whatsapp-attribution')
     window.history.replaceState({}, '', '/?utm_source=instagram&utm_medium=organic&utm_campaign=bio')
 
@@ -87,5 +87,14 @@ describe('WhatsApp attribution', () => {
         },
       },
     })
+  })
+
+  it('does not store attribution while capture is disabled', async () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED', 'false')
+    const { captureWhatsAppAttribution } = await import('@/lib/whatsapp-attribution')
+    window.history.replaceState({}, '', '/?utm_source=instagram&utm_medium=organic')
+
+    expect(captureWhatsAppAttribution()).toBeNull()
+    expect(window.localStorage.getItem(WHATSAPP_ATTRIBUTION_STORAGE_KEY)).toBeNull()
   })
 })
