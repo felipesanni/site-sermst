@@ -1,75 +1,50 @@
-# Atribuição de conversas iniciadas pelo site
+# Atribuição de conversas iniciadas pelo Site SERMST
 
 ## Fluxo
 
-O Site guarda no navegador somente os parâmetros de campanha permitidos, a rota de entrada e os dados do primeiro e do último toque. No clique, envia um evento para `POST /api/whatsapp/click` sem acrescentar UTMs ao endereço do WhatsApp. O texto de saudação e os botões continuam abrindo o WhatsApp sem aguardar o registro da atribuição.
+O Site guarda no navegador os parâmetros de campanha permitidos, a rota de entrada e os dados do primeiro e do último toque. No clique, envia o evento de atribuição em paralelo à abertura do WhatsApp. Nenhuma UTM é acrescentada à URL do WhatsApp.
 
-A captura fica desligada por padrão. Com `NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED=true` no build, o navegador passa a registrar e enviar os eventos. O marcador invisível permanece desligado até o ChatFlow em produção removê-lo corretamente da primeira mensagem.
+A captura no navegador continua controlada por `NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED`. Falhas no endpoint não impedem a abertura do WhatsApp.
 
-A rota do Site valida origem, formato e tamanho do evento. Também exige que o limite de chamadas do gateway esteja configurado antes de encaminhar qualquer evento. Falha na atribuição não impede que o usuário abra o WhatsApp.
+## Site → ChatFlow e rotação automática
 
-## Site → ChatFlow
+O Site encaminha `POST /api/whatsapp/attribution/click` assinado com Ed25519. O receptor ChatFlow valida a assinatura com o JWKS público de `https://sermst.com.br/.well-known/chatflow-attribution-jwks.json`. A chave privada fica em volume persistente do Easypanel, configurado em `WHATSAPP_ATTRIBUTION_KEY_STORE_DIR=/app/data/whatsapp-attribution`.
 
-O receptor do ChatFlow é `POST /api/whatsapp/attribution/click`. Configure `CHATFLOW_ATTRIBUTION_ENDPOINT` no ambiente server-side do Site. Prefira o hostname privado do serviço Easypanel quando Site e ChatFlow estiverem na mesma rede de projeto, por exemplo `http://<projeto>_<servico>:<porta>/api/whatsapp/attribution/click`. O Site só aceita HTTP para hostname interno de serviço sem pontos e sem credenciais; endpoints públicos precisam usar HTTPS. Não exponha a porta interna da API na VPS.
+O Site gira a chave automaticamente a cada 90 dias e publica a chave anterior por 15 minutos. Quando recebe um `kid` novo, o ChatFlow atualiza o JWKS sem troca de segredo nem redeploy. O volume precisa sobreviver a reinícios e deploys. Se não houver volume compartilhado entre réplicas, mantenha somente uma réplica do Site.
 
-O Site mantém a chave privada Ed25519 em `WHATSAPP_ATTRIBUTION_KEY_STORE_DIR`, montado em volume persistente do Easypanel. O arquivo é criado automaticamente, com permissão restrita, e a chave gira a cada 90 dias. A chave pública anterior fica publicada por 15 minutos para concluir eventos em andamento. O ChatFlow busca as chaves públicas no endpoint `https://sermst.com.br/.well-known/chatflow-attribution-jwks.json`; um `kid` novo força a atualização do JWKS. A rotação normal não exige editar `.env`, coordenar segredos ou redeployar o ChatFlow.
+O receptor usa `CHATFLOW_ATTRIBUTION_ENDPOINT`. Prefira o hostname privado do serviço Easypanel, se a conectividade e a porta estiverem confirmadas. Não publique a porta interna da API. HTTPS público também funciona porque o evento é assinado.
 
-O volume precisa sobreviver a redeploys e ser compartilhado por todas as réplicas do Site. Se o Easypanel não oferecer volume compartilhado, mantenha uma réplica do Site para que todas as instâncias usem a mesma chave.
+## Entrada do clique sem allowlist de IP Cloudflare
 
-O evento é assinado sobre os bytes UTF-8 exatos do JSON enviado:
-
-```text
-timestamp = Unix time em segundos
-signed_message = timestamp + "." + corpo JSON UTF-8 exato
-signature = base64url(Ed25519_sign(chave_privada_atual, signed_message))
-key_id = SHA-256(chave_pública_raw)[0:32 caracteres hexadecimais]
-```
-
-Cabeçalhos:
-
-```text
-X-Site-Timestamp: <timestamp>
-X-Site-Key-Id: <kid da chave Ed25519>
-X-Site-Signature: v2=<assinatura Ed25519 em base64url>
-Idempotency-Key: <click_id UUID v4>
-```
-
-O ChatFlow aceita timestamp com diferença máxima de cinco minutos, valida o `kid` contra o hash da chave pública, aceita somente JWK Ed25519 pública e deduplica pelo `click_id`. Os dados de atribuição são retornados apenas em ticket autorizado; o JWKS expõe somente chaves públicas.
-
-## Rede e proxy
-
-A conexão interna Site → ChatFlow pode usar o hostname privado do Easypanel; esse tráfego não precisa passar pela Cloudflare. O Traefik do Easypanel continua sendo o reverse proxy público existente para publicar o Site e servir HTTPS. Não é necessário instalar outro proxy.
-
-A rota pública `POST /api/whatsapp/click` precisa de limite no gateway: 60 chamadas por minuto, rajada de 20, corpo máximo de 8 KiB e excesso com HTTP 429. A porta 3000 do Site deve aceitar conexões somente do Traefik, sem acesso público direto.
-
-A configuração do gateway observada atualmente usa o middleware `sermst-click-cloudflare-only`, com uma lista estática de faixas da Cloudflare, e `sermst-whatsapp-click-limit`, que usa `CF-Connecting-IP`. Essa dependência é frágil: uma faixa nova pode ser bloqueada, e o cabeçalho só é confiável quando a origem aceita tráfego exclusivamente da Cloudflare. Mantenha `WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED=false` até substituir e validar essa configuração.
-
-A Cloudflare não é necessária para o fluxo de atribuição. Para eliminar a dependência de faixas rotativas da Cloudflare, a opção direta é usar DNS-only para o domínio do Site e configurar o Traefik para limitar pelo endereço da conexão (`RemoteAddr`), sem `CF-Connecting-IP) nem allowlist da Cloudflare. Antes de mudar o DNS, valide que o Traefik atende HTTPS diretamente com certificado válido e que o firewall deixa públicos apenas os ports necessários. DNS-only também remove a proteção de proxy/CDN/WAF da Cloudflare para esses domínios; confirme esse efeito antes da mudança.
-
-Se a Cloudflare continuar como proxy do domínio, a origem precisa confiar nela de forma segura e manter as faixas oficiais sincronizadas automaticamente. Uma allowlist estática não atende ao requisito de rotação sem intervenção manual.
-## Variáveis do Site
+Use o hostname exclusivo `click.sermst.com.br` por Cloudflare Tunnel, roteando somente `/api/whatsapp/click` para o serviço Site, protocolo HTTP interno e porta 3000 do container. Configure no build do Site:
 
 ```env
-CHATFLOW_ATTRIBUTION_ENDPOINT=
-WHATSAPP_ATTRIBUTION_KEY_STORE_DIR=/app/data/whatsapp-attribution
-WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED=false
-NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED=false
-NEXT_PUBLIC_WHATSAPP_CORRELATION_MARKER_ENABLED=false
+NEXT_PUBLIC_WHATSAPP_CLICK_ENDPOINT=https://click.sermst.com.br/api/whatsapp/click
 ```
 
-No Easypanel, monte um volume persistente em `/app/data/whatsapp-attribution`. Não reutilize o diretório de chave em outro serviço. A flag pública de captura é incorporada no build; as demais variáveis são lidas no servidor.
+Configure no ambiente server-side `WHATSAPP_CLICK_INGRESS_HOST=click.sermst.com.br`. O endpoint aceita somente as origens exatas `https://sermst.com.br` e `https://www.sermst.com.br` nesse host e não envia cookies. Isso permite o preflight CORS necessário ao navegador e bloqueia chamadas vindas de outras origens.
+
+Não crie registro A para o IP do VPS para esse hostname. Easypanel cria o CNAME proxied para o Tunnel; a conexão entre Cloudflare e o VPS sai pelo conector `cloudflared`, sem allowlist dos IPs de entrada da Cloudflare e sem publicar a porta 3000. Mantenha os registros e proxies atuais de `sermst.com.br` e `www.sermst.com.br` como estão. O Tunnel do Easypanel é experimental; teste primeiro apenas esse endpoint de atribuição. O Site e a abertura do WhatsApp continuam funcionando se o Tunnel falhar, mas os cliques daquele período não serão registrados.
+
+O Tunnel não passa pelo middleware Traefik da rota pública, então a borda Cloudflare precisa limitar requisições. No plano Free, há um único campo de rate limiting por zona, com contagem por IP e expressão de caminho. Se a regra ainda estiver disponível, use uma regra para o caminho exato `/api/whatsapp/click`, limite de 30 chamadas por 10 segundos, ação Block por 10 segundos e resposta HTTP 429. O limite também poderá contar preflight OPTIONS. Ajuste-o caso exista outra regra usando a vaga única do plano. A Cloudflare informa que a aplicação do limite pode ter atraso de alguns segundos, então essa proteção é um limitador de abuso, não uma contagem exata de transações.
+
+Mantenha também o middleware atual do Traefik durante o teste e o rollback. O tráfego da nova rota usa o Tunnel; os sites atuais continuam na rota e no proxy que já utilizam. Só defina `WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED=true` depois de o Tunnel estar ativo e de uma chamada acima do limite ter recebido 429. A porta interna 3000 não deve ficar publicamente exposta.
+
+A zona atualmente mostra aviso de IP de origem parcialmente exposto por registros DNS-only de outros serviços. Este fluxo não altera esses registros; a mudança é limitada ao novo hostname `click`.
+
+Referências: [Cloudflare Tunnel no Easypanel](https://easypanel.io/docs/guides/cloudflare-tunnel) · [regras de rate limiting da Cloudflare](https://developers.cloudflare.com/waf/rate-limiting-rules/).
 
 ## Evento e retenção
 
-O corpo contém `schema_version`, `event`, `click_id`, `occurred_at`, `button_id`, `entry_page`, `click_page` e os toques `first_touch` e `last_touch`, cada qual limitado a `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` e `origem`. O limite é 8 KiB.
+O evento contém somente `schema_version`, `event`, `click_id`, `occurred_at`, `button_id`, `entry_page`, `click_page` e os toques `first_touch` e `last_touch`. Cada toque permite `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` e `origem`, limitados a 100 caracteres e sem campos livres de contato. O corpo máximo é 8 KiB.
 
-O ChatFlow armazena a atribuição por 90 dias por padrão, associa-a à mensagem recebida pelo marcador invisível e expõe os campos na tela do ticket somente a quem já tem permissão para ver o ticket. O marcador continua desativado até a extração e a exibição serem validadas em produção.
+O ChatFlow valida a assinatura, o timestamp e a deduplicação por `click_id`. Os dados só aparecem no painel de detalhes de tickets autorizados. A retenção padrão é 90 dias. O marcador invisível só deve permanecer ligado quando a versão implantada do ChatFlow estiver removendo-o da mensagem recebida.
 
-## Ativação
+## Ativação gradual
 
-1. Publique o ChatFlow com suporte Ed25519 e configure `SITE_ATTRIBUTION_JWKS_URL` para o endpoint público do Site.
-2. Publique o Site com o receptor, o endpoint JWKS e o volume persistente montado.
-3. Configure o endpoint interno do ChatFlow e valide uma chamada assinada sem habilitar captura pública.
-4. Valide o limite da rota pública no gateway e só então defina `WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED=true`.
-5. Ative a captura no build do Site. Mantenha o marcador desligado até o ChatFlow implantado extrair e remover o marcador.
-6. Faça um teste real com número de teste e confirme a atribuição no ticket e na tela.
+1. Publique o ChatFlow com suporte Ed25519 e configure `SITE_ATTRIBUTION_JWKS_URL`.
+2. Monte o volume persistente do Site e publique a chave JWKS.
+3. Confirme o endereço privado da API ou use HTTPS no endpoint do Easypanel.
+4. Crie o Tunnel e o limite da rota dedicada; teste CORS, assinatura e resposta HTTP 429. Não mova nem altere o domínio principal.
+5. Configure o host e URL pública do clique, valide um ticket e a origem exibida na interface.
+6. Depois da validação Ed25519, remova do Site e ChatFlow o segredo HMAC de migração que foi exposto anteriormente.
