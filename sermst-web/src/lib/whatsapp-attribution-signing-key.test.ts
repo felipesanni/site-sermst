@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createPublicKey, sign, verify } from 'node:crypto';
@@ -32,6 +32,20 @@ describe('RotatingWhatsAppAttributionKeyStore', () => {
     const restoredStore = new RotatingWhatsAppAttributionKeyStore({ directory, now: () => now });
 
     await expect(restoredStore.getSigningKey()).resolves.toMatchObject({ kid: firstKey.kid });
+  });
+
+  it('fails closed when the persisted key state is corrupt', async () => {
+    const now = 1_000;
+    const { store, directory } = await makeStore({ now: () => now });
+    await store.getSigningKey();
+
+    const file = path.join(directory, 'keys.json');
+    const corrupt = '{"version":1,';
+    await writeFile(file, corrupt, 'utf8');
+
+    const restoredStore = new RotatingWhatsAppAttributionKeyStore({ directory, now: () => now });
+    await expect(restoredStore.getSigningKey()).rejects.toThrow('Persisted WhatsApp attribution key state is invalid.');
+    await expect(readFile(file, 'utf8')).resolves.toBe(corrupt);
   });
 
   it('rotates automatically and exposes the prior public key only during overlap', async () => {
