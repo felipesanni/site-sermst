@@ -49,7 +49,7 @@ const contactPaths = [
     label: 'Regularizar eSocial',
     buttonId: 'contact_card_esocial',
   },
-];
+] as const;
 
 const differentiators = [
   `Uma trajetória de ${companyFacts.history.phrase} em saúde e segurança do trabalho.`,

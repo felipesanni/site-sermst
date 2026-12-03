@@ -43,9 +43,8 @@ const EMPTY_TOUCH: WhatsAppAttributionTouch = {
 };
 
 let memoryState: WhatsAppAttributionState | null = null;
-// Default on so missing build-time env values cannot silently disable browser capture.
 const CAPTURE_ENABLED =
-  process.env.NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED !== 'false';
+  process.env.NEXT_PUBLIC_WHATSAPP_ATTRIBUTION_CAPTURE_ENABLED === 'true';
 
 function clearStoredState(): void {
   memoryState = null;
