@@ -192,7 +192,7 @@ function getRequestHostname(request: Request): string {
   const rawHost = request.headers.get('host')?.split(',')[0]?.trim()
     || request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
     || new URL(request.url).host;
-  const match = /^([a-z0-9.-]+)(?::\\d{1,5})?$/iu.exec(rawHost);
+  const match = /^([a-z0-9.-]+)(?::\d{1,5})?$/iu.exec(rawHost);
   return match?.[1]?.toLowerCase() ?? '';
 }
 
@@ -216,6 +216,7 @@ function getAllowedOrigin(request: Request): string | null {
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site') return null;
 
   const requiredIngressHost = process.env.WHATSAPP_CLICK_INGRESS_HOST?.trim().toLowerCase();
+  if (!requiredIngressHost && process.env.NODE_ENV === 'production') return null;
   if (requiredIngressHost && getRequestHostname(request) !== requiredIngressHost) return null;
 
   return origin;
