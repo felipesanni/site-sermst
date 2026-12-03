@@ -12,7 +12,7 @@ O Site encaminha `POST /api/whatsapp/attribution/click` assinado com Ed25519. O 
 
 O Site gira a chave automaticamente a cada 90 dias e publica a chave anterior por 15 minutos. Quando recebe um `kid` novo, o ChatFlow atualiza o JWKS sem troca de segredo nem redeploy. O volume precisa sobreviver a reinícios e deploys. Se não houver volume compartilhado entre réplicas, mantenha somente uma réplica do Site.
 
-O receptor usa `CHATFLOW_ATTRIBUTION_ENDPOINT`. Prefira o hostname privado do serviço Easypanel, se a conectividade e a porta estiverem confirmadas. Não publique a porta interna da API. HTTPS público também funciona porque o evento é assinado.
+A rede privada foi validada a partir do container Site: `chatflow_api` resolve e aceita conexão TCP na porta 3333. Configure `CHATFLOW_ATTRIBUTION_ENDPOINT=http://chatflow_api:3333/api/whatsapp/attribution/click`. O receptor da `main` atual só aceita POST HMAC v1; o Site desta branch assina Ed25519 v2, então o envio Ed25519 depende da publicação do verificador do PR ChatFlow #3. Um GET na rota retorna 404 porque ela é POST-only; isso não indica que a rota esteja ausente. Não publique a porta 3333. HTTPS público do serviço da API é fallback se a rede privada deixar de funcionar.
 
 ## Entrada do clique sem allowlist de IP Cloudflare
 
