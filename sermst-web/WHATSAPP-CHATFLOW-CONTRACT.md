@@ -36,12 +36,15 @@ O ChatFlow aceita timestamp com diferença máxima de cinco minutos, valida o `k
 
 ## Rede e proxy
 
-A conexão interna entre os serviços não passa pela Cloudflare quando usa o DNS privado do Easypanel. Serviços no mesmo projeto usam a rede privada desse projeto. Se Site e ChatFlow estiverem em projetos Easypanel separados, esse hostname pode não resolver; nesse caso, compartilhe uma rede privada ou use o endpoint HTTPS público enquanto a topologia é validada.
+A conexão interna Site → ChatFlow pode usar o hostname privado do Easypanel; esse tráfego não precisa passar pela Cloudflare. O Traefik do Easypanel continua sendo o reverse proxy público existente para publicar o Site e servir HTTPS. Não é necessário instalar outro proxy.
 
-A Cloudflare é opcional para o tráfego público do site e adiciona proteção e ocultação do IP de origem. O Traefik do Easypanel continua necessário para publicar os domínios e certificados HTTPS atuais. Não remova middlewares de produção antes de validar uma alternativa de limite e proteção da rota pública.
+A rota pública `POST /api/whatsapp/click` precisa de limite no gateway: 60 chamadas por minuto, rajada de 20, corpo máximo de 8 KiB e excesso com HTTP 429. A porta 3000 do Site deve aceitar conexões somente do Traefik, sem acesso público direto.
 
-No gateway atual, a allowlist do middleware `sermst-click-cloudflare-only` contém faixas estáticas publicadas pela Cloudflare, e o middleware `sermst-whatsapp-click-limit` aplica média de 60 chamadas por minuto, rajada 20 e usa `CF-Connecting-IP`. A lista precisa de sincronização automática ou substituição validada para não depender de atualização manual caso as faixas oficiais mudem. Até isso ser resolvido, mantenha a flag de gateway desligada se o limite não estiver efetivamente ativo.
+A configuração do gateway observada atualmente usa o middleware `sermst-click-cloudflare-only`, com uma lista estática de faixas da Cloudflare, e `sermst-whatsapp-click-limit`, que usa `CF-Connecting-IP`. Essa dependência é frágil: uma faixa nova pode ser bloqueada, e o cabeçalho só é confiável quando a origem aceita tráfego exclusivamente da Cloudflare. Mantenha `WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED=false` até substituir e validar essa configuração.
 
+A Cloudflare não é necessária para o fluxo de atribuição. Para eliminar a dependência de faixas rotativas da Cloudflare, a opção direta é usar DNS-only para o domínio do Site e configurar o Traefik para limitar pelo endereço da conexão (`RemoteAddr`), sem `CF-Connecting-IP) nem allowlist da Cloudflare. Antes de mudar o DNS, valide que o Traefik atende HTTPS diretamente com certificado válido e que o firewall deixa públicos apenas os ports necessários. DNS-only também remove a proteção de proxy/CDN/WAF da Cloudflare para esses domínios; confirme esse efeito antes da mudança.
+
+Se a Cloudflare continuar como proxy do domínio, a origem precisa confiar nela de forma segura e manter as faixas oficiais sincronizadas automaticamente. Uma allowlist estática não atende ao requisito de rotação sem intervenção manual.
 ## Variáveis do Site
 
 ```env
