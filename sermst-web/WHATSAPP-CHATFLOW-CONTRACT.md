@@ -14,6 +14,8 @@ O receptor do ChatFlow é `POST /api/whatsapp/attribution/click`. Configure `CHA
 
 O Site mantém a chave privada Ed25519 em `WHATSAPP_ATTRIBUTION_KEY_STORE_DIR`, montado em volume persistente do Easypanel. O arquivo é criado automaticamente, com permissão restrita, e a chave gira a cada 90 dias. A chave pública anterior fica publicada por 15 minutos para concluir eventos em andamento. O ChatFlow busca as chaves públicas no endpoint `https://sermst.com.br/.well-known/chatflow-attribution-jwks.json`; um `kid` novo força a atualização do JWKS. A rotação normal não exige editar `.env`, coordenar segredos ou redeployar o ChatFlow.
 
+O volume precisa sobreviver a redeploys e ser compartilhado por todas as réplicas do Site. Se o Easypanel não oferecer volume compartilhado, mantenha uma réplica do Site para que todas as instâncias usem a mesma chave.
+
 O evento é assinado sobre os bytes UTF-8 exatos do JSON enviado:
 
 ```text
