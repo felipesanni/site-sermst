@@ -6,8 +6,9 @@ import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { createWhatsAppClickPayload } from '@/lib/whatsapp-attribution';
 
 const PHONE = '5511915146447';
+// Default on so a missing build-time flag cannot break click-to-message correlation.
 const CORRELATION_MARKER_ENABLED =
-  process.env.NEXT_PUBLIC_WHATSAPP_CORRELATION_MARKER_ENABLED === 'true';
+  process.env.NEXT_PUBLIC_WHATSAPP_CORRELATION_MARKER_ENABLED !== 'false';
 
 function getWhatsAppMessage(pathname: string, customMessage?: string): string {
   if (customMessage) return customMessage;
