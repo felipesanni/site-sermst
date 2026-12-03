@@ -214,12 +214,17 @@ export class RotatingWhatsAppAttributionKeyStore {
   }
 
   private async readState(): Promise<StoredKeySet | null> {
+    let raw: string;
     try {
-      const raw = await readFile(this.filePath(), 'utf8');
-      return parseStoredKeySet(raw);
-    } catch {
-      return null;
+      raw = await readFile(this.filePath(), 'utf8');
+    } catch (error) {
+      if (isRecord(error) && error.code === 'ENOENT') return null;
+      throw error;
     }
+
+    const state = parseStoredKeySet(raw);
+    if (!state) throw new Error('Persisted WhatsApp attribution key state is invalid.');
+    return state;
   }
 
   private async getCurrentState(): Promise<StoredKeySet> {
