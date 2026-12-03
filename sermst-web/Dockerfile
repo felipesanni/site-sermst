@@ -50,6 +50,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 # O standalone NÃO inclui o static automaticamente
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
+RUN mkdir -p /app/data/whatsapp-attribution \
+ && chown -R nextjs:nodejs /app/data
+
 USER nextjs
 
 EXPOSE 3000

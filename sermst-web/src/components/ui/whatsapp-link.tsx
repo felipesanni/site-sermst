@@ -4,11 +4,11 @@ import { usePathname } from 'next/navigation';
 import Image from 'next/image';
 import type { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { createWhatsAppClickPayload } from '@/lib/whatsapp-attribution';
+import type { WhatsAppAttributionButtonId } from '@/lib/whatsapp-attribution-contract';
 
 const PHONE = '5511915146447';
-// Default on so a missing build-time flag cannot break click-to-message correlation.
 const CORRELATION_MARKER_ENABLED =
-  process.env.NEXT_PUBLIC_WHATSAPP_CORRELATION_MARKER_ENABLED !== 'false';
+  process.env.NEXT_PUBLIC_WHATSAPP_CORRELATION_MARKER_ENABLED === 'true';
 
 function getWhatsAppMessage(pathname: string, customMessage?: string): string {
   if (customMessage) return customMessage;
@@ -66,10 +66,12 @@ function withInvisibleCorrelationMarker(href: string, clickId: string): string {
 function submitAttribution(payload: ReturnType<typeof createWhatsAppClickPayload>): void {
   if (!payload || typeof window === 'undefined') return;
 
+  const endpoint = process.env.NEXT_PUBLIC_WHATSAPP_CLICK_ENDPOINT?.trim() || '/api/whatsapp/click';
+
   try {
-    void fetch('/api/whatsapp/click', {
+    void fetch(endpoint, {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true,
@@ -83,7 +85,7 @@ function submitAttribution(payload: ReturnType<typeof createWhatsAppClickPayload
 
 function trackWhatsAppClick(
   pathname: string,
-  placement: string,
+  placement: WhatsAppAttributionButtonId,
   clickId: string,
 ): void {
   if (typeof window === 'undefined') return;
@@ -104,7 +106,7 @@ type TrackedWhatsAppLinkProps = Omit<
 > & {
   href?: string;
   message?: string;
-  placement?: string;
+  placement: WhatsAppAttributionButtonId;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   children?: ReactNode;
 };
@@ -113,7 +115,7 @@ type TrackedWhatsAppLinkProps = Omit<
 export function WhatsAppTrackedLink({
   href,
   message,
-  placement = 'inline',
+  placement,
   onClick,
   onAuxClick,
   children,
@@ -248,7 +250,7 @@ export function WhatsAppFloatingButton() {
 export function WhatsAppInlineLink({
   label,
   className,
-  placement = 'inline',
+  placement,
   message,
   href,
   children,
@@ -256,7 +258,7 @@ export function WhatsAppInlineLink({
 }: {
   label?: string;
   className?: string;
-  placement?: string;
+  placement: WhatsAppAttributionButtonId;
   message?: string;
   href?: string;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;

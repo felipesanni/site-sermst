@@ -1,4 +1,6 @@
-import { createHmac } from 'node:crypto';
+import { sign, type KeyObject } from 'node:crypto';
+import { getWhatsAppAttributionSigningKeyStore } from '@/lib/whatsapp-attribution-signing-key';
+import { WHATSAPP_ATTRIBUTION_BUTTON_IDS } from '@/lib/whatsapp-attribution-contract';
 
 export const runtime = 'nodejs';
 
@@ -12,34 +14,9 @@ const ATTRIBUTION_FIELDS = [
   'origem',
 ] as const;
 
-const ALLOWED_BUTTON_IDS = new Set([
-  'header_text',
-  'floating_button',
-  'mobile_menu',
-  'contact_main',
-  'contact_card_exams',
-  'contact_card_sst',
-  'contact_card_esocial',
-  'subscription_received',
-  'subscription_contract_sent',
-  'clinic_partnership',
-  'norma_advisory',
-  'training_quote',
-  'rh_article_cta',
-  'rh_esocial_cta',
-  'lead_form_fallback',
-  'lead_form',
-  'penalty_calculator',
-  'cnae_not_found',
-  'service_hero',
-  'service_local_cta',
-  'service_scope_cta',
-  'service_final_cta',
-  'partner_hero',
-  'partner_midpage',
-  'partner_contact_card',
-  'partner_final',
-]);
+const ALLOWED_BUTTON_IDS: ReadonlySet<string> = new Set(
+  WHATSAPP_ATTRIBUTION_BUTTON_IDS,
+);
 
 type AttributionTouch = Record<(typeof ATTRIBUTION_FIELDS)[number], string>;
 
@@ -57,10 +34,21 @@ type ClickEvent = {
   };
 };
 
-function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+function corsHeaders(origin: string): HeadersInit {
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Max-Age': '600',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(body: Record<string, unknown>, status = 200, origin?: string): Response {
   return Response.json(body, {
     status,
-    headers: { 'Cache-Control': 'no-store' },
+    headers: origin ? corsHeaders(origin) : { 'Cache-Control': 'no-store' },
   });
 }
 
@@ -200,27 +188,63 @@ function getExpectedOrigin(request: Request): string {
   }
 }
 
-function hasSameOrigin(request: Request): boolean {
+function getRequestHostname(request: Request): string {
+  const rawHost = request.headers.get('host')?.split(',')[0]?.trim()
+    || request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+    || new URL(request.url).host;
+  const match = /^([a-z0-9.-]+)(?::\d{1,5})?$/iu.exec(rawHost);
+  return match?.[1]?.toLowerCase() ?? '';
+}
+
+function getAllowedOrigin(request: Request): string | null {
   const origin = request.headers.get('origin');
-  if (!origin) return false;
+  if (!origin) return null;
 
   try {
-    if (new URL(origin).origin !== getExpectedOrigin(request)) return false;
+    if (new URL(origin).origin !== origin) return null;
   } catch {
-    return false;
+    return null;
   }
 
+  const trustedSiteOrigins = new Set([
+    'https://sermst.com.br',
+    'https://www.sermst.com.br',
+  ]);
+  if (origin !== getExpectedOrigin(request) && !trustedSiteOrigins.has(origin)) return null;
+
   const fetchSite = request.headers.get('sec-fetch-site');
-  return !fetchSite || fetchSite === 'same-origin';
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site') return null;
+
+  const requiredIngressHost = process.env.WHATSAPP_CLICK_INGRESS_HOST?.trim().toLowerCase();
+  if (!requiredIngressHost && process.env.NODE_ENV === 'production') return null;
+  if (requiredIngressHost && getRequestHostname(request) !== requiredIngressHost) return null;
+
+  return origin;
+}
+
+export async function OPTIONS(request: Request): Promise<Response> {
+  const origin = getAllowedOrigin(request);
+  if (!origin) return jsonResponse({ ok: false, error: 'Requisição não permitida.' }, 403);
+
+  const requestedMethod = request.headers.get('access-control-request-method')?.toUpperCase();
+  const requestedHeaders = (request.headers.get('access-control-request-headers') ?? '')
+    .split(',')
+    .map((header) => header.trim().toLowerCase())
+    .filter(Boolean);
+  if (requestedMethod !== 'POST' || requestedHeaders.some((header) => header !== 'content-type')) {
+    return jsonResponse({ ok: false, error: 'Preflight não permitido.' }, 403, origin);
+  }
+
+  return new Response(null, { status: 204, headers: corsHeaders(origin) });
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!hasSameOrigin(request)) {
-    return jsonResponse({ ok: false, error: 'Requisição não permitida.' }, 403);
-  }
+  const origin = getAllowedOrigin(request);
+  if (!origin) return jsonResponse({ ok: false, error: 'Requisição não permitida.' }, 403);
+  const respond = (body: Record<string, unknown>, status = 200) => jsonResponse(body, status, origin);
 
   if (process.env.WHATSAPP_CLICK_GATEWAY_RATE_LIMIT_CONFIGURED !== 'true') {
-    return jsonResponse(
+    return respond(
       { ok: false, status: 'gateway_rate_limit_not_configured' },
       503,
     );
@@ -228,40 +252,45 @@ export async function POST(request: Request): Promise<Response> {
 
   const contentType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
   if (contentType !== 'application/json') {
-    return jsonResponse({ ok: false, error: 'Content-Type inválido.' }, 415);
+    return respond({ ok: false, error: 'Content-Type inválido.' }, 415);
   }
 
   const rawBody = await readBoundedBody(request);
   if (rawBody === null) {
-    return jsonResponse({ ok: false, error: 'Payload acima do limite permitido.' }, 413);
+    return respond({ ok: false, error: 'Payload acima do limite permitido.' }, 413);
   }
 
   let parsedBody: unknown;
   try {
     parsedBody = JSON.parse(rawBody);
   } catch {
-    return jsonResponse({ ok: false, error: 'Payload inválido.' }, 400);
+    return respond({ ok: false, error: 'Payload inválido.' }, 400);
   }
 
   const clickEvent = parseClickEvent(parsedBody);
   if (!clickEvent) {
-    return jsonResponse({ ok: false, error: 'Formato de atribuição inválido.' }, 400);
+    return respond({ ok: false, error: 'Formato de atribuição inválido.' }, 400);
   }
 
   const endpoint = process.env.CHATFLOW_ATTRIBUTION_ENDPOINT?.trim();
-  const secret = process.env.CHATFLOW_ATTRIBUTION_HMAC_SECRET;
-  if (!endpoint || !secret || Buffer.byteLength(secret, 'utf8') < 32) {
-    return jsonResponse({ ok: true, forwarded: false, status: 'integration_not_configured' }, 202);
+  if (!endpoint) {
+    return respond({ ok: true, forwarded: false, status: 'integration_not_configured' }, 202);
   }
 
   let endpointUrl: URL;
   try {
     endpointUrl = new URL(endpoint);
   } catch {
-    return jsonResponse({ ok: false, error: 'Endpoint de atribuição inválido.' }, 503);
+    return respond({ ok: false, error: 'Endpoint de atribuição inválido.' }, 503);
   }
-  if (endpointUrl.protocol !== 'https:') {
-    return jsonResponse({ ok: false, error: 'O endpoint de atribuição deve usar HTTPS.' }, 503);
+  const isPrivateServiceHost = /^[a-z0-9][a-z0-9_-]{0,62}$/iu.test(endpointUrl.hostname)
+    && endpointUrl.hostname.toLowerCase() !== 'localhost';
+  if (
+    endpointUrl.username
+    || endpointUrl.password
+    || (endpointUrl.protocol !== 'https:' && !(endpointUrl.protocol === 'http:' && isPrivateServiceHost))
+  ) {
+    return respond({ ok: false, error: 'Use HTTPS público ou o hostname privado de serviço do Easypanel.' }, 503);
   }
 
   const outgoingEvent: ClickEvent = {
@@ -270,9 +299,14 @@ export async function POST(request: Request): Promise<Response> {
   };
   const outgoingBody = JSON.stringify(outgoingEvent);
   const timestamp = Math.floor(Date.now() / 1_000).toString();
-  const signature = createHmac('sha256', secret)
-    .update(`${timestamp}.${outgoingBody}`, 'utf8')
-    .digest('hex');
+  let signingKey: { kid: string; privateKey: KeyObject };
+  try {
+    signingKey = await getWhatsAppAttributionSigningKeyStore().getSigningKey();
+  } catch {
+    return respond({ ok: false, error: 'A chave de atribuição não está disponível.' }, 503);
+  }
+  const signature = sign(null, Buffer.from(`${timestamp}.${outgoingBody}`, 'utf8'), signingKey.privateKey)
+    .toString('base64url');
 
   try {
     const response = await fetch(endpointUrl, {
@@ -280,7 +314,8 @@ export async function POST(request: Request): Promise<Response> {
       headers: {
         'Content-Type': 'application/json',
         'X-Site-Timestamp': timestamp,
-        'X-Site-Signature': `v1=${signature}`,
+        'X-Site-Key-Id': signingKey.kid,
+        'X-Site-Signature': `v2=${signature}`,
         'Idempotency-Key': clickEvent.click_id,
       },
       body: outgoingBody,
@@ -289,11 +324,11 @@ export async function POST(request: Request): Promise<Response> {
     });
 
     if (!response.ok) {
-      return jsonResponse({ ok: false, error: 'O destino de atribuição não aceitou o evento.' }, 502);
+      return respond({ ok: false, error: 'O destino de atribuição não aceitou o evento.' }, 502);
     }
 
-    return jsonResponse({ ok: true, forwarded: true }, 202);
+    return respond({ ok: true, forwarded: true }, 202);
   } catch {
-    return jsonResponse({ ok: false, error: 'Não foi possível encaminhar a atribuição.' }, 502);
+    return respond({ ok: false, error: 'Não foi possível encaminhar a atribuição.' }, 502);
   }
 }

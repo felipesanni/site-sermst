@@ -1,0 +1,33 @@
+export const WHATSAPP_ATTRIBUTION_BUTTON_IDS = [
+  'header_button',
+  'header_text',
+  'floating_button',
+  'mobile_menu',
+  'contact_main',
+  'contact_card_exams',
+  'contact_card_sst',
+  'contact_card_esocial',
+  'subscription_received',
+  'subscription_contract_sent',
+  'clinic_partnership',
+  'norma_advisory',
+  'training_quote',
+  'rh_article_cta',
+  'rh_esocial_cta',
+  'lead_form_fallback',
+  'lead_form',
+  'penalty_calculator',
+  'cnae_not_found',
+  'service_hero',
+  'service_local_cta',
+  'service_scope_cta',
+  'service_final_cta',
+  'partner_hero',
+  'partner_midpage',
+  'partner_contact_card',
+  'partner_final',
+  'home_test_whatsapp',
+] as const;
+
+export type WhatsAppAttributionButtonId =
+  (typeof WHATSAPP_ATTRIBUTION_BUTTON_IDS)[number];
