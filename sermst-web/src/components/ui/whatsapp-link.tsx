@@ -66,10 +66,12 @@ function withInvisibleCorrelationMarker(href: string, clickId: string): string {
 function submitAttribution(payload: ReturnType<typeof createWhatsAppClickPayload>): void {
   if (!payload || typeof window === 'undefined') return;
 
+  const endpoint = process.env.NEXT_PUBLIC_WHATSAPP_CLICK_ENDPOINT?.trim() || '/api/whatsapp/click';
+
   try {
-    void fetch('/api/whatsapp/click', {
+    void fetch(endpoint, {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
       keepalive: true,
