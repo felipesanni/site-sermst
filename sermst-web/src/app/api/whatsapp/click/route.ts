@@ -14,11 +14,27 @@ const ATTRIBUTION_FIELDS = [
   'origem',
 ] as const;
 
+const SOURCE_CONTEXT_FIELDS = [
+  'source',
+  'medium',
+  'classification',
+  'referrer_host',
+] as const;
+
 const ALLOWED_BUTTON_IDS: ReadonlySet<string> = new Set(
   WHATSAPP_ATTRIBUTION_BUTTON_IDS,
 );
 
-type AttributionTouch = Record<(typeof ATTRIBUTION_FIELDS)[number], string>;
+type AttributionSourceContext = {
+  source: string;
+  medium: string;
+  classification: string;
+  referrer_host: string;
+};
+
+type AttributionTouch = Record<(typeof ATTRIBUTION_FIELDS)[number], string> & {
+  source_context?: AttributionSourceContext;
+};
 
 type ClickEvent = {
   schema_version: 1;
@@ -59,6 +75,10 @@ function hasExactKeys(value: Record<string, unknown>, allowedKeys: readonly stri
   );
 }
 
+function hasOnlyKeys(value: Record<string, unknown>, allowedKeys: readonly string[]): boolean {
+  return Object.keys(value).every((key) => allowedKeys.includes(key));
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -74,11 +94,47 @@ function isSafeAttributionValue(value: unknown): value is string {
   );
 }
 
+function parseSourceContext(value: unknown): AttributionSourceContext | null {
+  if (!isPlainObject(value) || !hasExactKeys(value, SOURCE_CONTEXT_FIELDS)) return null;
+  if (
+    !isSafeAttributionValue(value.source) ||
+    !isSafeAttributionValue(value.medium) ||
+    typeof value.classification !== 'string' ||
+    value.classification.length > 80 ||
+    !/^[a-z0-9_]+$/iu.test(value.classification) ||
+    typeof value.referrer_host !== 'string' ||
+    value.referrer_host.length > 253 ||
+    (value.referrer_host !== '' && !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(value.referrer_host))
+  ) {
+    return null;
+  }
+
+  return {
+    source: value.source,
+    medium: value.medium,
+    classification: value.classification,
+    referrer_host: value.referrer_host,
+  };
+}
+
 function parseTouch(value: unknown): AttributionTouch | null {
-  if (!isPlainObject(value) || !hasExactKeys(value, ATTRIBUTION_FIELDS)) return null;
+  if (
+    !isPlainObject(value) ||
+    !ATTRIBUTION_FIELDS.every((key) => Object.hasOwn(value, key)) ||
+    !hasOnlyKeys(value, [...ATTRIBUTION_FIELDS, 'source_context'])
+  ) {
+    return null;
+  }
   if (!ATTRIBUTION_FIELDS.every((key) => isSafeAttributionValue(value[key]))) return null;
 
-  return Object.fromEntries(ATTRIBUTION_FIELDS.map((key) => [key, value[key]])) as AttributionTouch;
+  const hasSourceContext = Object.hasOwn(value, 'source_context');
+  const sourceContext = hasSourceContext ? parseSourceContext(value.source_context) : null;
+  if (hasSourceContext && !sourceContext) return null;
+
+  return {
+    ...Object.fromEntries(ATTRIBUTION_FIELDS.map((key) => [key, value[key]])),
+    ...(sourceContext ? { source_context: sourceContext } : {}),
+  } as AttributionTouch;
 }
 
 function isSafePath(value: unknown): value is string {
