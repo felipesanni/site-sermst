@@ -1,3 +1,5 @@
+import { readDiagnosticAttribution, type DiagnosticAttributionSnapshot } from '@/lib/diagnostic-attribution';
+
 export const WHATSAPP_ATTRIBUTION_STORAGE_KEY = 'sermst_whatsapp_attribution_v1';
 
 const ATTRIBUTION_KEYS = [
@@ -11,7 +13,16 @@ const ATTRIBUTION_KEYS = [
 
 export type WhatsAppAttributionKey = (typeof ATTRIBUTION_KEYS)[number];
 
-export type WhatsAppAttributionTouch = Record<WhatsAppAttributionKey, string>;
+export type WhatsAppAttributionSourceContext = {
+  source: string;
+  medium: string;
+  classification: string;
+  referrer_host: string;
+};
+
+export type WhatsAppAttributionTouch = Record<WhatsAppAttributionKey, string> & {
+  source_context?: WhatsAppAttributionSourceContext;
+};
 
 export type WhatsAppAttributionState = {
   schema_version: 1;
@@ -206,6 +217,40 @@ export function captureWhatsAppAttribution(href?: string): WhatsAppAttributionSt
   return state;
 }
 
+function pathFromDiagnosticSnapshot(snapshot?: DiagnosticAttributionSnapshot): string | null {
+  if (!snapshot || typeof window === 'undefined') return null;
+
+  try {
+    const page = new URL(snapshot.page, window.location.origin);
+    if (page.origin !== window.location.origin) return null;
+    return normalizePath(page.pathname);
+  } catch {
+    return null;
+  }
+}
+
+function sourceContextFromSnapshot(
+  snapshot?: DiagnosticAttributionSnapshot,
+): WhatsAppAttributionSourceContext | undefined {
+  if (!snapshot) return undefined;
+
+  const classification = snapshot.sourceClassification.trim();
+  const referrerHost = snapshot.referrerHost.trim().toLowerCase();
+  const isSafeHost = !referrerHost || (
+    referrerHost.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(referrerHost)
+  );
+
+  if (!/^[a-z0-9_]{1,80}$/iu.test(classification) || !isSafeHost) return undefined;
+
+  return {
+    source: normalizeAttributionValue(snapshot.origem),
+    medium: normalizeAttributionValue(snapshot.suborigem),
+    classification,
+    referrer_host: referrerHost,
+  };
+}
+
 function createClickId(): string {
   const cryptoApi = typeof window !== 'undefined' ? window.crypto : undefined;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
@@ -233,16 +278,33 @@ export function createWhatsAppClickPayload(
   const normalizedClickPage = normalizePath(clickPage);
   if (!state || !normalizedClickPage) return null;
 
+  let diagnosticAttribution: ReturnType<typeof readDiagnosticAttribution> = null;
+  try {
+    diagnosticAttribution = readDiagnosticAttribution(window.sessionStorage);
+  } catch {
+    // A atribuição do WhatsApp continua funcionando se sessionStorage estiver bloqueado.
+  }
+
+  const firstSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.first);
+  const lastSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.last);
+
   return {
     schema_version: 1,
     event: 'whatsapp_click',
     click_id: createClickId(),
     button_id: buttonId,
-    entry_page: state.entry_page,
+    entry_page: pathFromDiagnosticSnapshot(diagnosticAttribution?.first) ?? state.entry_page,
     click_page: normalizedClickPage,
     attribution: {
-      first_touch: state.first_touch,
-      last_touch: state.last_touch,
+      first_touch: {
+        ...state.first_touch,
+        ...(firstSourceContext ? { source_context: firstSourceContext } : {}),
+      },
+      last_touch: {
+        ...state.last_touch,
+        ...(lastSourceContext ? { source_context: lastSourceContext } : {}),
+      },
     },
   };
 }
+
