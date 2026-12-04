@@ -22,10 +22,9 @@ export function RouteAnalyticsTracker() {
     const isClientNavigation = hasSkippedInitialPageViewRef.current
     const pageReferrer = previousLocationRef.current || document.referrer || ''
 
-    // A captura de WhatsApp respeita o flag do build e limpa o estado quando
-    // desativada. Navegação interna não substitui a última origem identificável.
+    // Captura primeiro a origem desta navegação e só então atualiza a atribuição
+    // persistente do WhatsApp. Falha de armazenamento nunca deve impedir a navegação.
     try {
-      captureWhatsAppAttribution(pageLocation)
       captureDiagnosticAttribution({
         storage: window.sessionStorage,
         href: pageLocation,
@@ -34,7 +33,12 @@ export function RouteAnalyticsTracker() {
         isClientNavigation,
       })
     } catch {
-      // Armazenamento bloqueado não deve impedir navegação nem medição de página.
+      // O fallback do WhatsApp continua disponível quando sessionStorage falha.
+    }
+    try {
+      captureWhatsAppAttribution(pageLocation)
+    } catch {
+      // A atribuição não deve impedir navegação nem medição de página.
     }
 
     // O Google tag envia o page_view inicial e detecta as mudancas de historico
