@@ -251,6 +251,24 @@ function sourceContextFromSnapshot(
   };
 }
 
+function touchFromSnapshot(
+  snapshot: DiagnosticAttributionSnapshot | undefined,
+  fallback: WhatsAppAttributionTouch,
+): WhatsAppAttributionTouch {
+  if (!snapshot) return { ...fallback };
+
+  const touch: WhatsAppAttributionTouch = {
+    utm_source: normalizeAttributionValue(snapshot.utm_source),
+    utm_medium: normalizeAttributionValue(snapshot.utm_medium),
+    utm_campaign: normalizeAttributionValue(snapshot.utm_campaign),
+    utm_content: normalizeAttributionValue(snapshot.utm_content),
+    utm_term: normalizeAttributionValue(snapshot.utm_term),
+    origem: normalizeAttributionValue(snapshot.origemParam),
+  };
+  const sourceContext = sourceContextFromSnapshot(snapshot);
+  return sourceContext ? { ...touch, source_context: sourceContext } : touch;
+}
+
 function createClickId(): string {
   const cryptoApi = typeof window !== 'undefined' ? window.crypto : undefined;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
@@ -285,9 +303,6 @@ export function createWhatsAppClickPayload(
     // A atribuição do WhatsApp continua funcionando se sessionStorage estiver bloqueado.
   }
 
-  const firstSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.first);
-  const lastSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.last);
-
   return {
     schema_version: 1,
     event: 'whatsapp_click',
@@ -296,14 +311,10 @@ export function createWhatsAppClickPayload(
     entry_page: pathFromDiagnosticSnapshot(diagnosticAttribution?.first) ?? state.entry_page,
     click_page: normalizedClickPage,
     attribution: {
-      first_touch: {
-        ...state.first_touch,
-        ...(firstSourceContext ? { source_context: firstSourceContext } : {}),
-      },
-      last_touch: {
-        ...state.last_touch,
-        ...(lastSourceContext ? { source_context: lastSourceContext } : {}),
-      },
+      // A sessão atual é a fonte canônica. O localStorage é apenas fallback para
+      // navegadores que bloqueiam sessionStorage, evitando UTMs antigas no ticket.
+      first_touch: touchFromSnapshot(diagnosticAttribution?.first, state.first_touch),
+      last_touch: touchFromSnapshot(diagnosticAttribution?.last, state.last_touch),
     },
   };
 }
