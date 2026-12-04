@@ -124,7 +124,7 @@ function normalizeStoredSourceContext(value: unknown): WhatsAppAttributionSource
   const referrerHost = record.referrer_host.trim().toLowerCase();
   const isSafeHost = !referrerHost || (
     referrerHost.length <= 253
-    && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(referrerHost)
+    && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(referrerHost)
   );
 
   if (
@@ -265,7 +265,9 @@ export function captureWhatsAppAttribution(href?: string): WhatsAppAttributionSt
   const firstTouch = touchFromSnapshot(firstSnapshot, currentTouch);
   const lastSourceContext = lastSnapshot ? sourceContextFromSnapshot(lastSnapshot) : undefined;
   const currentTouchWithContext = getCurrentTouch(currentUrl, lastSourceContext);
-  const lastTouch = touchFromSnapshot(lastSnapshot, currentTouchWithContext);
+  const lastTouch = hasAttribution(currentTouch)
+    ? currentTouch
+    : touchFromSnapshot(lastSnapshot, currentTouchWithContext);
   const sessionEntryPage = pathFromDiagnosticSnapshot(firstSnapshot) ?? currentPath;
 
   const state: WhatsAppAttributionState = existing
