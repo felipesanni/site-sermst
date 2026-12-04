@@ -328,15 +328,17 @@ export function captureDiagnosticAttribution(input: {
   const siteHost = input.siteHost || new URL(input.href, 'https://sermst.com.br').hostname
   const pagePath = pathFromPageUrl(input.href)
   const stored = readDiagnosticAttribution(input.storage)
-  const samePageReload = Boolean(stored && pathFromPageUrl(stored.currentPage) === pagePath)
-  const effectiveReferrer = input.isClientNavigation || samePageReload ? '' : input.referrer || ''
+  // Recarregamentos completos podem ser uma nova entrada de campanha. Só a navegação
+  // dentro do App Router deve ignorar o document.referrer do documento atual.
+  const effectiveReferrer = input.isClientNavigation ? '' : input.referrer || ''
   const current = buildDiagnosticAttributionSnapshot({ href: input.href, referrer: effectiveReferrer, siteHost })
   const internalReferrerPage = input.isClientNavigation ? '' : getInternalReferralPage(input.referrer || '', siteHost)
   const isDiagnosticPage = pagePath.replace(/\/+$/, '') === '/diagnostico'
+  const isNewAttributedEntry = !input.isClientNavigation && hasAttributionSignal(current)
 
   const next: StoredDiagnosticAttribution = stored
     ? {
-        first: stored.first,
+        first: isNewAttributedEntry ? current : stored.first,
         last: hasAttributionSignal(current) ? current : stored.last,
         currentPage: pagePath,
         diagnosticReferralPage: isDiagnosticPage && pathFromPageUrl(stored.currentPage).replace(/\/+$/, '') !== '/diagnostico'
