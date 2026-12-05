@@ -101,13 +101,57 @@ function normalizePath(value: unknown): string | null {
   return value;
 }
 
+function normalizeStoredSourceContext(value: unknown): WhatsAppAttributionSourceContext | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+
+  const record = value as Record<string, unknown>;
+  const fields = ['source', 'medium', 'classification', 'referrer_host'];
+  if (Object.keys(record).length !== fields.length || Object.keys(record).some((key) => !fields.includes(key))) {
+    return null;
+  }
+  if (
+    typeof record.source !== 'string'
+    || typeof record.medium !== 'string'
+    || typeof record.classification !== 'string'
+    || typeof record.referrer_host !== 'string'
+  ) {
+    return null;
+  }
+
+  const source = normalizeAttributionValue(record.source);
+  const medium = normalizeAttributionValue(record.medium);
+  const classification = record.classification.trim();
+  const referrerHost = record.referrer_host.trim().toLowerCase();
+  const isSafeHost = !referrerHost || (
+    referrerHost.length <= 253
+    && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/iu.test(referrerHost)
+  );
+
+  if (
+    (record.source && !source)
+    || (record.medium && !medium)
+    || !/^[a-z0-9_]{1,80}$/iu.test(classification)
+    || !isSafeHost
+  ) {
+    return null;
+  }
+
+  return { source, medium, classification, referrer_host: referrerHost };
+}
+
 function normalizeTouch(value: unknown): WhatsAppAttributionTouch | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((key) => !ATTRIBUTION_KEYS.includes(key as WhatsAppAttributionKey))) {
+  if (Object.keys(record).some((key) => (
+    !ATTRIBUTION_KEYS.includes(key as WhatsAppAttributionKey) && key !== 'source_context'
+  ))) {
     return null;
   }
+
+  const hasSourceContext = Object.hasOwn(record, 'source_context');
+  const sourceContext = hasSourceContext ? normalizeStoredSourceContext(record.source_context) : null;
+  if (hasSourceContext && !sourceContext) return null;
 
   const touch = emptyTouch();
   for (const key of ATTRIBUTION_KEYS) {
@@ -118,7 +162,7 @@ function normalizeTouch(value: unknown): WhatsAppAttributionTouch | null {
     touch[key] = normalized;
   }
 
-  return touch;
+  return sourceContext ? { ...touch, source_context: sourceContext } : touch;
 }
 
 function normalizeState(value: unknown): WhatsAppAttributionState | null {
@@ -168,19 +212,28 @@ function writeStoredState(state: WhatsAppAttributionState): void {
   }
 }
 
-function getCurrentTouch(url: URL): WhatsAppAttributionTouch {
+function getCurrentTouch(
+  url: URL,
+  sourceContext?: WhatsAppAttributionSourceContext,
+): WhatsAppAttributionTouch {
   const touch = emptyTouch();
   for (const key of ATTRIBUTION_KEYS) {
     touch[key] = normalizeAttributionValue(url.searchParams.get(key));
   }
-  return touch;
+  return sourceContext ? { ...touch, source_context: sourceContext } : touch;
 }
 
 function hasAttribution(touch: WhatsAppAttributionTouch): boolean {
   return ATTRIBUTION_KEYS.some((key) => touch[key] !== '');
 }
 
-/** Captures the first landing page once and replaces last touch only on an attributed visit. */
+function hasAttributableSource(touch: WhatsAppAttributionTouch): boolean {
+  if (hasAttribution(touch)) return true;
+  const classification = touch.source_context?.classification;
+  return Boolean(classification && classification !== 'direct' && classification !== 'unknown');
+}
+
+/** Keeps the first touch for the browser and updates the last touch for UTMs or an identifiable referrer. */
 export function captureWhatsAppAttribution(href?: string): WhatsAppAttributionState | null {
   if (typeof window === 'undefined') return null;
   if (!CAPTURE_ENABLED) {
@@ -198,25 +251,44 @@ export function captureWhatsAppAttribution(href?: string): WhatsAppAttributionSt
   if (currentUrl.origin !== window.location.origin) return readStoredState();
 
   const currentPath = normalizePath(currentUrl.pathname) ?? '/';
-  const currentTouch = getCurrentTouch(currentUrl);
   const existing = readStoredState();
+  let diagnosticAttribution: ReturnType<typeof readDiagnosticAttribution> = null;
+  try {
+    diagnosticAttribution = readDiagnosticAttribution(window.sessionStorage);
+  } catch {
+    // Preserve URL attribution when sessionStorage is unavailable.
+  }
+
+  const firstSnapshot = diagnosticAttribution?.first;
+  const lastSnapshot = diagnosticAttribution?.last;
+  const currentTouch = getCurrentTouch(currentUrl);
+  const firstTouch = touchFromSnapshot(firstSnapshot, currentTouch);
+  const lastSourceContext = lastSnapshot ? sourceContextFromSnapshot(lastSnapshot) : undefined;
+  const currentTouchWithContext = getCurrentTouch(currentUrl, lastSourceContext);
+  const lastTouch = hasAttribution(currentTouch)
+    ? currentTouch
+    : touchFromSnapshot(lastSnapshot, currentTouchWithContext);
+  const sessionEntryPage = pathFromDiagnosticSnapshot(firstSnapshot) ?? currentPath;
 
   const state: WhatsAppAttributionState = existing
     ? {
         ...existing,
-        last_touch: hasAttribution(currentTouch) ? currentTouch : existing.last_touch,
+        last_touch: hasAttributableSource(lastTouch)
+          ? lastTouch
+          : hasAttributableSource(currentTouch)
+            ? currentTouch
+            : existing.last_touch,
       }
     : {
         schema_version: 1,
-        entry_page: currentPath,
-        first_touch: currentTouch,
-        last_touch: currentTouch,
+        entry_page: sessionEntryPage,
+        first_touch: firstSnapshot ? firstTouch : currentTouch,
+        last_touch: lastSnapshot ? lastTouch : currentTouchWithContext,
       };
 
   writeStoredState(state);
   return state;
 }
-
 function pathFromDiagnosticSnapshot(snapshot?: DiagnosticAttributionSnapshot): string | null {
   if (!snapshot || typeof window === 'undefined') return null;
 
@@ -249,6 +321,24 @@ function sourceContextFromSnapshot(
     classification,
     referrer_host: referrerHost,
   };
+}
+
+function touchFromSnapshot(
+  snapshot: DiagnosticAttributionSnapshot | undefined,
+  fallback: WhatsAppAttributionTouch,
+): WhatsAppAttributionTouch {
+  if (!snapshot) return { ...fallback };
+
+  const touch: WhatsAppAttributionTouch = {
+    utm_source: normalizeAttributionValue(snapshot.utm_source),
+    utm_medium: normalizeAttributionValue(snapshot.utm_medium),
+    utm_campaign: normalizeAttributionValue(snapshot.utm_campaign),
+    utm_content: normalizeAttributionValue(snapshot.utm_content),
+    utm_term: normalizeAttributionValue(snapshot.utm_term),
+    origem: normalizeAttributionValue(snapshot.origemParam),
+  };
+  const sourceContext = sourceContextFromSnapshot(snapshot);
+  return sourceContext ? { ...touch, source_context: sourceContext } : touch;
 }
 
 function createClickId(): string {
@@ -285,9 +375,6 @@ export function createWhatsAppClickPayload(
     // A atribuição do WhatsApp continua funcionando se sessionStorage estiver bloqueado.
   }
 
-  const firstSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.first);
-  const lastSourceContext = sourceContextFromSnapshot(diagnosticAttribution?.last);
-
   return {
     schema_version: 1,
     event: 'whatsapp_click',
@@ -296,14 +383,8 @@ export function createWhatsAppClickPayload(
     entry_page: pathFromDiagnosticSnapshot(diagnosticAttribution?.first) ?? state.entry_page,
     click_page: normalizedClickPage,
     attribution: {
-      first_touch: {
-        ...state.first_touch,
-        ...(firstSourceContext ? { source_context: firstSourceContext } : {}),
-      },
-      last_touch: {
-        ...state.last_touch,
-        ...(lastSourceContext ? { source_context: lastSourceContext } : {}),
-      },
+      first_touch: state.first_touch,
+      last_touch: state.last_touch,
     },
   };
 }
